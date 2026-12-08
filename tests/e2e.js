@@ -24,6 +24,9 @@ const FEEDBACK = { summary: 'Nice chat! You kept going and explained your ideas.
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   const calls = [];
+  const hosts = new Set(); const urls = [];
+  page.on('request', r => { hosts.add(new URL(r.url()).host); urls.push(r.url()); });
+  const cspErrors = []; page.on('console', m => { if (/Content Security Policy/i.test(m.text())) cspErrors.push(m.text()); });
   await page.addInitScript(() => {
     localStorage.setItem('tm_settings', JSON.stringify({ geminiKey: 'test-key', patience: 0.8 }));
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('no mic in test'));
@@ -122,5 +125,26 @@ const FEEDBACK = { summary: 'Nice chat! You kept going and explained your ideas.
   check((await page.textContent('#memory')).includes('intermediate'), 'progress view remembers level');
   if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/progress.png', fullPage: true });
   check(errors.length === 0, 'no page errors ' + errors.join('; '));
+
+  // Privacy & security
+  const port = server.address().port;
+  const outside = [...hosts].filter(h => h !== 'localhost:' + port && h !== 'generativelanguage.googleapis.com');
+  check(outside.length === 0, 'no requests to any other site (got: ' + outside.join(', ') + ')');
+  check(!urls.some(u => u.includes('test-key')), 'API key never appears in a URL');
+  check(cspErrors.length === 0, 'security policy blocks nothing the app needs ' + cspErrors.join(' '));
+  const storage = await page.evaluate(() => ({ settings: localStorage.getItem('tm_settings'), keys: localStorage.getItem('tm_keys') }));
+  check(!storage.settings.includes('test-key'), 'key is not stored with ordinary settings');
+  // A fresh visitor whose key was saved for this tab only: closing the tab forgets it.
+  const p2 = await browser.newPage();
+  await p2.goto(url);
+  await p2.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await p2.reload();
+  await p2.fill('#setupKey', 'session-only-key'); await p2.click('#setupForm button');
+  const s2 = await p2.evaluate(() => ({ local: JSON.stringify(localStorage), session: sessionStorage.getItem('tm_keys') }));
+  check(!s2.local.includes('session-only-key') && s2.session.includes('session-only-key'), 'key kept for this tab only unless "remember" is ticked');
+  await p2.click('#settingsBtn'); await p2.click('#forgetKey');
+  check(await p2.evaluate(() => !sessionStorage.getItem('tm_keys') && !localStorage.getItem('tm_keys')), '"Remove my key" wipes it');
+  await p2.click('#resetData'); await p2.click('#resetData'); await p2.waitForLoadState();
+  check(await p2.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('tm_')).length <= 1), '"Delete all my data" wipes stored data');
   await browser.close(); server.close();
 })().catch(e => { console.error(e); process.exit(1); });

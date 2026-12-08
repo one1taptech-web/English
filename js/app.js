@@ -15,7 +15,36 @@
     groqKey: '', groqChatModel: 'llama-3.3-70b-versatile', groqFastModel: 'llama-3.1-8b-instant',
     lang: 'en-IN', voice: '', rate: 1, patience: 1.4, headphones: false, partner: 'Maya', userName: '', scenario: 'chat'
   };
-  let cfg = Object.assign({}, DEFAULTS, store.get('settings', {}));
+  /* API keys are kept apart from other settings. By default they live in sessionStorage,
+     so they are forgotten when the tab closes; "remember" moves them to localStorage. */
+  const KEYS = ['geminiKey', 'groqKey'];
+  const secrets = {
+    load() {
+      try { return JSON.parse(sessionStorage.getItem('tm_keys') || localStorage.getItem('tm_keys') || '{}'); } catch (e) { return {}; }
+    },
+    remembered() { try { return !!localStorage.getItem('tm_keys'); } catch (e) { return false; } },
+    save(keys, remember) {
+      try {
+        sessionStorage.removeItem('tm_keys'); localStorage.removeItem('tm_keys');
+        if (!keys.geminiKey && !keys.groqKey) return;
+        (remember ? localStorage : sessionStorage).setItem('tm_keys', JSON.stringify(keys));
+      } catch (e) {}
+    }
+  };
+  const stored = store.get('settings', {});
+  const legacy = { geminiKey: stored.geminiKey || '', groqKey: stored.groqKey || '' };
+  KEYS.forEach(k => delete stored[k]);
+  let cfg = Object.assign({}, DEFAULTS, stored, secrets.load());
+  if (legacy.geminiKey || legacy.groqKey) { // older version kept keys with settings: move them
+    Object.assign(cfg, legacy);
+    secrets.save({ geminiKey: cfg.geminiKey, groqKey: cfg.groqKey }, true);
+  }
+  function saveCfg() {
+    const plain = Object.assign({}, cfg);
+    KEYS.forEach(k => delete plain[k]);
+    store.set('settings', plain);
+  }
+  saveCfg();
   let profile = store.get('profile', { level: '', interests: [], patterns: [], vocab: [] });
   let sessions = store.get('sessions', []);
 
@@ -325,7 +354,7 @@
     const typedOnly = !Ear.supported();
     if (typedOnly) warn('This browser can\'t listen to speech. Use Chrome or Edge to talk; for now you can type below.');
     S.session = { scenario: $('#scenario').value, startedAt: Date.now(), helps: [], userWords: 0, aiWords: 0, fillers: 0, speakMs: 0 };
-    cfg.scenario = S.session.scenario; store.set('settings', cfg);
+    cfg.scenario = S.session.scenario; saveCfg();
     S.history = [{ role: 'user', text: '(The call has just connected. Say hello and start the conversation naturally, in one or two short sentences.)' }];
     S.log = []; S.turn = newTurn(); S.liveEl = null; S.aiEl = null;
     $('#log').querySelectorAll('.msg').forEach(n => n.remove());
@@ -529,6 +558,7 @@
     $('#sHeadphones').checked = cfg.headphones;
     $('#sProvider').value = cfg.provider;
     $('#sGeminiKey').value = cfg.geminiKey; $('#sChatModel').value = cfg.chatModel; $('#sFastModel').value = cfg.fastModel;
+    $('#sRemember').checked = secrets.remembered();
     $('#sGroqKey').value = cfg.groqKey; $('#sGroqChat').value = cfg.groqChatModel; $('#sGroqFast').value = cfg.groqFastModel;
     syncProvider();
     $('#settings').showModal();
@@ -545,7 +575,8 @@
       geminiKey: v('#sGeminiKey'), chatModel: v('#sChatModel') || DEFAULTS.chatModel, fastModel: v('#sFastModel') || DEFAULTS.fastModel,
       groqKey: v('#sGroqKey'), groqChatModel: v('#sGroqChat') || DEFAULTS.groqChatModel, groqFastModel: v('#sGroqFast') || DEFAULTS.groqFastModel
     });
-    store.set('settings', cfg);
+    saveCfg();
+    secrets.save({ geminiKey: cfg.geminiKey, groqKey: cfg.groqKey }, $('#sRemember').checked);
     applyCfg();
   }
   function applyCfg() {
@@ -590,18 +621,30 @@
     $('#settingsForm').addEventListener('submit', e => {
       if (e.submitter && e.submitter.value === 'save') saveSettings();
     });
+    $('#forgetKey').addEventListener('click', () => {
+      cfg.geminiKey = ''; cfg.groqKey = '';
+      secrets.save({}, false);
+      $('#sGeminiKey').value = ''; $('#sGroqKey').value = '';
+      $('#forgetKey').textContent = 'Keys removed from this browser';
+      applyCfg();
+    });
     $('#resetData').addEventListener('click', () => {
       if ($('#resetData').dataset.armed) {
-        profile = { level: '', interests: [], patterns: [], vocab: [] }; sessions = [];
-        store.set('profile', profile); store.set('sessions', sessions);
-        $('#resetData').textContent = 'Progress cleared'; delete $('#resetData').dataset.armed;
-      } else { $('#resetData').dataset.armed = '1'; $('#resetData').textContent = 'Click again to confirm'; }
+        // Wipe everything this app stored in this browser: keys, settings, history, memory.
+        try {
+          Object.keys(localStorage).filter(k => k.startsWith('tm_')).forEach(k => localStorage.removeItem(k));
+          Object.keys(sessionStorage).filter(k => k.startsWith('tm_')).forEach(k => sessionStorage.removeItem(k));
+        } catch (e) {}
+        location.reload();
+      } else { $('#resetData').dataset.armed = '1'; $('#resetData').textContent = 'Click again: this deletes everything'; }
     });
     $('#setupForm').addEventListener('submit', e => {
       e.preventDefault();
       const k = $('#setupKey').value.trim();
       if (!k) return;
-      cfg.provider = 'gemini'; cfg.geminiKey = k; store.set('settings', cfg); applyCfg();
+      cfg.provider = 'gemini'; cfg.geminiKey = k; saveCfg();
+      secrets.save({ geminiKey: cfg.geminiKey, groqKey: cfg.groqKey }, $('#setupRemember').checked);
+      applyCfg();
       $('#setupKey').value = '';
     });
     $('#typeForm').addEventListener('submit', e => {

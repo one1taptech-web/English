@@ -2,7 +2,7 @@
 VOICE: warm, encouraging, calm – a friend on a call, not a classroom.
 IDEA: a phone call screen: a big glowing caller "orb" that breathes with your voice, the chat log beside it.
 PICTURE: the coral orb with soft rings, filling the peach stage.
-COLOUR and TYPE: coral #ff5a36 lead, peach field, ink text; Manrope for titles, Inter for reading.
+COLOUR and TYPE: coral #ff5a36 lead, peach field, ink text; system fonts only (no third-party font requests).
 LAYOUT: stage left, conversation right on wide screens; stacked on phones.
 */
 :root {
@@ -26,8 +26,8 @@ LAYOUT: stage left, conversation right on wide screens; stacked on phones.
   --radius: 18px;
 }
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
-h1,h2,h3{font-family:Manrope,Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
 h1{font-size:clamp(30px,4vw,44px);font-weight:800}
 h2{font-size:20px;font-weight:800}
 h3{font-size:16px;font-weight:800}
@@ -36,7 +36,7 @@ a{color:var(--coral-ink)}
 
 /* ---------- header ---------- */
 .top{display:flex;align-items:center;justify-content:space-between;padding:14px max(4vw,16px);border-bottom:1px solid var(--line)}
-.brand{font:800 22px Manrope,sans-serif;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand{font:800 22px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
 .brand::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 5px color-mix(in srgb,var(--coral) 25%,transparent)}
 .nav{display:flex;gap:6px}
 
@@ -68,7 +68,7 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--coral)}
   background:radial-gradient(circle at 35% 30%,#ffb39f 0%,var(--coral) 45%,#d93a18 100%);
   box-shadow:0 24px 50px -18px rgba(217,58,24,.6),inset 0 -10px 24px rgba(120,20,0,.25);
   transform:scale(calc(1 + var(--lvl)*.18));transition:transform .08s linear}
-.initial{font:800 clamp(40px,8vw,64px) Manrope,sans-serif;color:#fff;opacity:.95}
+.initial{font:800 clamp(40px,8vw,64px) system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#fff;opacity:.95}
 .ring{position:absolute;inset:0;border-radius:50%;border:2px solid color-mix(in srgb,var(--coral) 45%,transparent);opacity:0}
 [data-state=speaking] .ring{animation:ripple 1.8s ease-out infinite}
 [data-state=speaking] .r2{animation-delay:.9s}
@@ -79,7 +79,7 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--coral)}
 @keyframes breathe{50%{transform:scale(.93)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ring,.orb{animation:none!important;transition:none}}
-.status{font:800 clamp(22px,3vw,28px) Manrope,sans-serif;margin:0 0 8px}
+.status{font:800 clamp(22px,3vw,28px) system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0 0 8px}
 .hint{color:var(--muted);max-width:44ch;margin:0 0 22px}
 .controls{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:flex-end;width:100%;max-width:520px}
 .controls .field{margin:0;flex:1 1 200px;text-align:left}
@@ -119,12 +119,12 @@ input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--coral)}
 .scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:12px}
 .score{background:var(--field);border-radius:var(--radius);padding:16px 18px;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:baseline}
 .score .label{font-weight:600}
-.score b{font:800 28px Manrope,sans-serif}
+.score b{font:800 28px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 .bar{grid-column:1/-1;height:8px;border-radius:8px;background:color-mix(in srgb,var(--coral) 18%,transparent);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--coral);border-radius:8px}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:32px}
 .metric{background:var(--bg);padding:14px 16px;display:grid}
-.metric b{font:800 24px Manrope,sans-serif;white-space:nowrap}
+.metric b{font:800 24px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;white-space:nowrap}
 .metric span{color:var(--muted);font-size:14px}
 .cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:32px;align-items:start}
 .legend{color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
@@ -162,7 +162,7 @@ dialog{border:0;border-radius:22px;padding:0;width:min(560px,94vw);max-height:90
 dialog::backdrop{background:rgba(20,10,8,.45)}
 dialog form{padding:24px}
 fieldset{border:1px solid var(--line);border-radius:16px;padding:14px 16px 6px;margin:0 0 14px}
-legend{font-weight:800;font-family:Manrope,sans-serif;padding:0 6px}
+legend{font-weight:800;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:0 6px}
 .dialog-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .spacer{flex:1}
 
@@ -179,3 +179,9 @@ legend{font-weight:800;font-family:Manrope,sans-serif;padding:0 6px}
   .top .ghost{padding:0 12px}
 }
 body:not([data-state=idle]) .hint{display:none}
+
+.check.small{font-size:14px;color:var(--muted);margin:10px 0}
+.privacy{margin-top:8px;font-size:14px;color:var(--muted)}
+.privacy summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+.privacy ul{padding-left:18px;margin:6px 0 0}
+#forgetKey{margin:0 0 12px}

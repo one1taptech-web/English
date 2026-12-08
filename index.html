@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Talkmate – spoken English practice</title>
 <meta name="description" content="Practise spoken English by talking with an AI conversation partner that waits for you to finish, helps when you're stuck for a word, and gives feedback at the end.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Security: this page may only load its own files and talk to the AI service you choose. No trackers, analytics, ads or third-party scripts or fonts. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://generativelanguage.googleapis.com https://api.groq.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-state="idle" data-view="talk">
@@ -35,12 +35,24 @@
       <ol>
         <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with any Google account.</li>
         <li>Click <b>Create API key</b> and copy it.</li>
-        <li>Paste it here. It stays only in this browser.</li>
+        <li>Paste it here. It stays in this browser and is only ever sent to Google's AI service.</li>
       </ol>
-      <form id="setupForm" class="row">
-        <input id="setupKey" type="password" autocomplete="off" placeholder="Paste your Gemini API key" aria-label="Gemini API key">
-        <button class="primary" type="submit">Save</button>
+      <form id="setupForm">
+        <div class="row">
+          <input id="setupKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Gemini API key" aria-label="Gemini API key">
+          <button class="primary" type="submit">Save</button>
+        </div>
+        <label class="check small"><input type="checkbox" id="setupRemember"> Remember my key on this device. Leave this off on shared computers: the key is then forgotten when you close the tab.</label>
       </form>
+      <details class="privacy">
+        <summary>Privacy: where your data goes</summary>
+        <ul>
+          <li>No accounts, no tracking, no analytics, no server of ours. Your key, settings, transcripts and progress are stored only in this browser.</li>
+          <li>What you say is turned into text by your browser's speech recognition (Chrome and Edge send the audio to Google or Microsoft to do this).</li>
+          <li>The text of the conversation is sent to the AI service you chose (Google Gemini by default). On Google's free tier, Google may use it to improve its products, so don't share passwords, bank details or other sensitive personal information in conversation.</li>
+          <li>Settings has "Delete all my data", which wipes everything this app stored in this browser.</li>
+        </ul>
+      </details>
     </div>
 
     <div class="controls">
@@ -146,18 +158,20 @@
       <label class="field"><span>Provider</span>
         <select id="sProvider"><option value="gemini">Google Gemini (free key)</option><option value="groq">Groq (free key)</option></select></label>
       <div data-prov="gemini">
-        <label class="field"><span>Gemini API key</span><input id="sGeminiKey" type="password" autocomplete="off"></label>
+        <label class="field"><span>Gemini API key</span><input id="sGeminiKey" type="password" autocomplete="off" spellcheck="false"></label>
         <label class="field"><span>Conversation model</span><input id="sChatModel"></label>
         <label class="field"><span>Fast word-help model</span><input id="sFastModel"></label>
       </div>
       <div data-prov="groq">
-        <label class="field"><span>Groq API key (console.groq.com/keys)</span><input id="sGroqKey" type="password" autocomplete="off"></label>
+        <label class="field"><span>Groq API key (console.groq.com/keys)</span><input id="sGroqKey" type="password" autocomplete="off" spellcheck="false"></label>
         <label class="field"><span>Conversation model</span><input id="sGroqChat"></label>
         <label class="field"><span>Fast word-help model</span><input id="sGroqFast"></label>
       </div>
+      <label class="check small"><input type="checkbox" id="sRemember"> Remember my key on this device (off: forgotten when you close the tab)</label>
+      <button class="secondary" type="button" id="forgetKey">Remove my key from this browser</button>
     </fieldset>
     <div class="dialog-actions">
-      <button class="danger-link" type="button" id="resetData">Forget my progress</button>
+      <button class="danger-link" type="button" id="resetData">Delete all my data</button>
       <span class="spacer"></span>
       <button class="secondary" value="cancel" type="submit">Cancel</button>
       <button class="primary" value="save" type="submit" id="saveSettings">Save</button>

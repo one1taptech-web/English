@@ -27,6 +27,14 @@ The page needs to be served over `http://localhost` or `https://` (browsers bloc
    Then open <http://localhost:8000> in Chrome.
 2. **As a website:** turn on GitHub Pages for this repository (Settings → Pages → deploy from this branch), or drag the folder onto <https://app.netlify.com/drop>.
 
+## Privacy and security
+
+- **No server, no accounts, no tracking.** The app is plain files. It has no analytics, ads, cookies or third-party scripts, and doesn't even load web fonts. A strict Content-Security-Policy stops the page from talking to anything except the AI service you choose.
+- **Your API key** is sent only to that AI service, in a request header (never in a link). By default it's kept for the current tab only and forgotten when you close it. Tick "Remember my key on this device" only on your own computer. Settings → "Remove my key from this browser" deletes it.
+- **Your transcripts, feedback and progress** stay in your browser's storage. Settings → "Delete all my data" wipes everything.
+- **What does leave your device:** your voice goes to the browser's speech recognition (Google in Chrome, Microsoft in Edge), and the conversation text goes to the AI service. On Google's **free** Gemini tier, Google may use that text to improve its products, so never say passwords, bank or ID numbers, or other sensitive details in a conversation. A paid Gemini key isn't used that way.
+- **Your key's own limits:** in Google AI Studio you can delete the key at any time and create a new one.
+
 ## Tips
 
 - **Headphones** work best. In Settings, tick "I'm using headphones" so you can interrupt your partner just by speaking. Without headphones, the mic is paused while your partner talks so it doesn't hear itself; press **Interrupt** or the space bar to cut in.
