@@ -71,7 +71,7 @@ const FEEDBACK = { summary: 'Nice chat! You kept going and explained your ideas.
   await wait(1300);
   check(calls.length === 1 && await state() === 'listening', 'waits while you pause after "and" (no interruption)');
   await page.evaluate(() => __say('I went to the market and bought vegetables', true));
-  await page.waitForFunction(() => document.querySelectorAll('.msg.ai').length >= 2, null, { timeout: 5000 }).catch(async e => { console.log(calls, await state(), await page.evaluate(() => [window.__talkmate.turnText(), !!window.__rec, document.querySelector('.warn').textContent, document.querySelectorAll('.msg.ai').length])); throw e; });
+  await page.waitForFunction(() => document.querySelectorAll('.msg.ai').length >= 2, null, { timeout: 5000 });
   check(calls[1] && calls[1].last.includes('bought vegetables'), 'replies once the sentence is complete');
   await page.waitForFunction(() => document.body.dataset.state === 'listening');
 
@@ -107,7 +107,7 @@ const FEEDBACK = { summary: 'Nice chat! You kept going and explained your ideas.
   await page.press('#typeInput', 'Enter');
   await page.waitForFunction(() => document.body.dataset.state === 'listening' && window.__talkmate.S.log.filter(m => m.role === 'user').length === 4, null, { timeout: 5000 });
   check(true, 'typed message works');
-  await page.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/talk.png' : '/dev/null' });
+  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/talk.png' });
 
   // 5. Feedback
   await page.click('#endBtn');
@@ -117,10 +117,10 @@ const FEEDBACK = { summary: 'Nice chat! You kept going and explained your ideas.
   check((await page.textContent('#fbWords')).includes('ladle'), 'looked-up words appear in feedback');
   const fbCall = calls.find(c => c.kind === 'feedback');
   check(fbCall && fbCall.last.includes('LEARNER: I went to the market and bought vegetables'), 'transcript sent for review');
-  await page.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/feedback.png' : '/dev/null', fullPage: true });
+  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/feedback.png', fullPage: true });
   await page.click('#historyBtn');
   check((await page.textContent('#memory')).includes('intermediate'), 'progress view remembers level');
-  await page.screenshot({ path: process.env.SHOT_DIR ? process.env.SHOT_DIR + '/progress.png' : '/dev/null', fullPage: true });
+  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/progress.png', fullPage: true });
   check(errors.length === 0, 'no page errors ' + errors.join('; '));
   await browser.close(); server.close();
 })().catch(e => { console.error(e); process.exit(1); });
