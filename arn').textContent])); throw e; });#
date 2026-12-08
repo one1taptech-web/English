@@ -1,0 +1,1 @@
+  await page.waitForFunction(() => document.querySelectorAll('.msg.ai').length >= 2, null, { timeout: 5000 }).catch(async e => { console.log(calls, await state(), await page.evaluate(() => [window.__talkmate.turnText(), !!window.__rec, document.querySelector('
