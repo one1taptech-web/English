@@ -81,11 +81,26 @@ Verdicts:
 
 Include every meaningful learner sentence (skip single words like "yes" or "okay"), up to 25. Split very long run-on turns into sentences. Keep the learner's meaning; don't make "better" versions fancy for their own sake: make them what a fluent, articulate speaker would naturally say. Suggest 3–6 "words" that would have helped in this conversation.`;
 
+
+  const TRANSCRIBE_SYSTEM = `You write down short audio clips of an English learner speaking on a live voice call, and you notice when they are stuck for a word.
+
+Reply with JSON only: {"text": "...", "help": null}
+- "text": exactly what they said, word for word. Keep their grammar mistakes and their own word choices: never correct or improve anything. Include hesitations like "um" or "uh". If they say a word in another language, write it as you hear it. If there is no clear speech (only noise, breathing, or the partner's voice), use "".
+- "help": null, unless in this clip they are clearly looking for a word: they ask ("how do I say…", "what do you call it…", "what's the word for…"), or they are obviously stuck (describing something they can't name, or saying a word in another language and wanting the English). Then use {"say": "...", "word": "...", "meaning": "..."}:
+  "say" is what a helpful friend would quickly say out loud: at most 8 words, ending with a question mark, like "A ladle?" or "'Nervous', maybe?". "word" is the word or phrase you suggest. "meaning" is a plain meaning in at most 12 words.`;
+
+  function transcribePrompt(before, partnerLine) {
+    let t = 'Transcribe this clip.';
+    if (partnerLine) t += '\nThe partner had just said: "' + partnerLine + '"';
+    if (before) t += '\nEarlier in this same turn the learner said: "' + before + '" (the clip continues from there).';
+    return t;
+  }
+
   function wordHelpUser(text) { return 'What they have said so far:\n"' + text + '"'; }
 
   function feedbackUser(log) {
     return 'Transcript:\n' + log.map(m => (m.role === 'user' ? 'LEARNER: ' : 'PARTNER: ') + m.text).join('\n');
   }
 
-  root.Prompts = { SCENARIOS, chatSystem, WORD_HELP_SYSTEM, FEEDBACK_SYSTEM, wordHelpUser, feedbackUser };
+  root.Prompts = { TRANSCRIBE_SYSTEM, transcribePrompt, SCENARIOS, chatSystem, WORD_HELP_SYSTEM, FEEDBACK_SYSTEM, wordHelpUser, feedbackUser };
 })(window);

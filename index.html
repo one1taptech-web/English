@@ -151,6 +151,12 @@
           <option value="en-ZA">English (South Africa)</option>
         </select></label>
       <label class="field"><span>Patience before replying <output id="sPatOut"></output></span><input id="sPatience" type="range" min="0.8" max="3" step="0.1"></label>
+      <label class="field"><span>How your speech is written down</span>
+        <select id="sListen">
+          <option value="auto">Automatic (recommended)</option>
+          <option value="browser">Browser speech recognition (Chrome, Edge: live words, no AI quota)</option>
+          <option value="ai">AI listens to recorded clips (iPhone, Safari: works everywhere)</option>
+        </select></label>
       <label class="check"><input type="checkbox" id="sHeadphones"> I'm using headphones (lets you interrupt your partner just by talking)</label>
     </fieldset>
     <fieldset>
@@ -168,6 +174,8 @@
         <label class="field"><span>Fast word-help model</span><input id="sGroqFast"></label>
       </div>
       <label class="check small"><input type="checkbox" id="sRemember"> Remember my key on this device (off: forgotten when you close the tab)</label>
+      <button class="secondary" type="button" id="testConn">Test connection</button>
+      <p class="testout" id="testOut" role="status"></p>
       <button class="secondary" type="button" id="forgetKey">Remove my key from this browser</button>
     </fieldset>
     <div class="dialog-actions">

@@ -12,7 +12,7 @@ Situations: free chat, tell me about your day, job interview, new colleague smal
 
 ## What you need
 
-- **Chrome or Edge** (desktop or Android). These browsers turn your speech into text for free.
+- **Any modern browser.** In Chrome and Edge the browser writes down your speech live, for free. On iPhone, iPad, Safari and Firefox the app records short clips at your pauses and Gemini writes them down; it also spots when you're stuck for a word.
 - **A free Gemini API key.** Go to <https://aistudio.google.com/apikey>, sign in with a Google account, click **Create API key** and paste it into the app. It's stored only in your browser.
 
 ## Running it
@@ -59,4 +59,4 @@ Tests: `node tests/logic.test.js`. For the browser test, run `node tests/e2e.js`
 
 - The voice is the browser's built-in voice. Edge's "Natural" voices sound the most human; choose one in Settings. A premium voice service (such as ElevenLabs) would sound better, but it costs money.
 - Chrome's speech recognition sends audio to Google to turn it into text, and it doesn't write down fillers like "um". The app listens to how loud the mic is so it still waits while you're making those sounds.
-- Free Gemini keys have per-minute limits. If you hit one, wait a minute.
+- Free Gemini keys have per-minute and per-day limits. The app uses the "lite" model, which has the largest free allowance. On iPhone each pause uses one extra request, so a long session uses more of the daily allowance. Settings → **Test connection** checks your key and models.

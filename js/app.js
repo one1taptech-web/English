@@ -1,7 +1,7 @@
 /* Talkmate: the conversation controller and UI. */
 (function () {
   'use strict';
-  const L = window.TalkLogic, P = window.Prompts, { Ear, Meter, Mouth } = window.Speech;
+  const L = window.TalkLogic, P = window.Prompts, { Ear, Meter, Mouth, Mic } = window.Speech;
   const $ = s => document.querySelector(s);
   const now = () => performance.now();
 
@@ -11,7 +11,7 @@
     set(k, v) { try { localStorage.setItem('tm_' + k, JSON.stringify(v)); } catch (e) {} }
   };
   const DEFAULTS = {
-    provider: 'gemini', geminiKey: '', chatModel: 'gemini-flash-latest', fastModel: 'gemini-flash-lite-latest',
+    v: 2, provider: 'gemini', geminiKey: '', chatModel: 'gemini-flash-lite-latest', fastModel: 'gemini-flash-lite-latest', listenMode: 'auto',
     groqKey: '', groqChatModel: 'llama-3.3-70b-versatile', groqFastModel: 'llama-3.1-8b-instant',
     lang: 'en-IN', voice: '', rate: 1, patience: 1.4, headphones: false, partner: 'Maya', userName: '', scenario: 'chat'
   };
@@ -32,6 +32,10 @@
     }
   };
   const stored = store.get('settings', {});
+  if (!stored.v) { // first version defaulted to a model with a tiny free daily limit
+    if (stored.chatModel === 'gemini-flash-latest') delete stored.chatModel;
+    stored.v = 2;
+  }
   const legacy = { geminiKey: stored.geminiKey || '', groqKey: stored.groqKey || '' };
   KEYS.forEach(k => delete stored[k]);
   let cfg = Object.assign({}, DEFAULTS, stored, secrets.load());
@@ -52,11 +56,24 @@
   const S = {
     state: 'idle', history: [], log: [], turn: null, abort: null, streaming: false,
     endTimer: null, helpTimer: null, helpInFlight: false, helpSpeaking: false,
-    liveEl: null, aiEl: null, session: null
+    liveEl: null, aiEl: null, session: null, segSeq: 0, segNext: 1, segResults: {}, pending: 0
   };
   const mouth = new Mouth();
   const meter = new Meter();
-  let ear = null;
+  let ear = null, mic = null;
+  // 'browser': the browser writes down speech live (Chrome, Edge).
+  // 'ai': we record clips at your pauses and the AI writes them down (iPhone, iPad, Safari, Firefox).
+  let engine = 'browser';
+  function pickEngine() {
+    if (cfg.listenMode === 'browser' && Ear.supported()) return 'browser';
+    if (cfg.listenMode === 'ai' && Mic.supported()) return 'ai';
+    const ua = navigator.userAgent;
+    const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const safari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|Android/.test(ua);
+    if (Ear.supported() && !apple && !safari) return 'browser';
+    return Mic.supported() ? 'ai' : (Ear.supported() ? 'browser' : 'none');
+  }
+  const levelSrc = () => (engine === 'ai' ? mic : meter);
 
   function newTurn() {
     return { final: '', interim: '', startedAt: 0, lastAt: 0, helpDoneAt: -1, helpPending: null, helpSince: 0, waited: false, helped: [] };
@@ -82,7 +99,13 @@
     $('#interruptBtn').hidden = s !== 'speaking';
     $('#scenario').disabled = live;
   }
-  function warn(msg) { const w = $('#warn'); w.textContent = msg || ''; w.hidden = !msg; }
+  // Problems stay on screen (newest first) so one message can't hide another.
+  let warnings = [];
+  function warn(msg) {
+    if (!msg) warnings = [];
+    else warnings = [msg].concat(warnings.filter(w => w !== msg)).slice(0, 3);
+    const w = $('#warn'); w.textContent = warnings.join('\n\n'); w.hidden = !warnings.length;
+  }
 
   function bubble(role, text, cls) {
     $('#emptyLog').hidden = true;
@@ -116,10 +139,62 @@
       onFinal: t => { if (!acceptingSpeech()) return; S.turn.final += ' ' + t; S.turn.interim = ''; activity(); },
       onInterim: t => { if (!acceptingSpeech()) return; S.turn.interim = t; if (t.trim()) activity(); },
       onError: e => {
-        if (e === 'not-allowed' || e === 'service-not-allowed') warn('Microphone access was blocked. Allow the microphone for this page (lock icon in the address bar), then press Start again.');
-        else if (e === 'network') warn('Speech recognition needs an internet connection (Chrome sends audio to Google to transcribe it).');
+        if (e === 'not-allowed' || e === 'service-not-allowed' || e === 'audio-capture' || e === 'network') {
+          // The browser's recognizer won't work here: switch to recording clips for the AI to write down.
+          if (Mic.supported() && engine === 'browser') { switchToMic(); return; }
+          warn(e === 'network' ? 'Speech recognition needs an internet connection.' : MIC_BLOCKED);
+        }
       }
     });
+  }
+  const MIC_BLOCKED = 'Microphone access is blocked. On iPhone: tap "aA" in the address bar → Website Settings → Microphone → Allow (or Settings app → Apps → Safari → Microphone). On a computer: click the icon left of the address. Then press Start again. You can also type below.';
+
+  function makeMic() {
+    mic = new Mic({
+      pauseMs: 850,
+      onVoice: () => {
+        if (S.state === 'idle' || S.state === 'reviewing') return;
+        if (S.state === 'speaking') { if (cfg.headphones) bargeIn(); else return; }
+        if (S.state === 'thinking') { abandonReply(); setState('listening'); }
+        clearTimeout(S.endTimer);
+        const t = now();
+        if (!S.turn.startedAt) S.turn.startedAt = t;
+        S.turn.lastAt = t;
+        renderLive((turnText() + ' …').trim());
+      },
+      onSegment: audio => {
+        if (S.state === 'idle' || S.state === 'reviewing') return;
+        const seq = ++S.segSeq;
+        S.pending++;
+        const lastAi = S.log.filter(m => m.role === 'ai').pop();
+        window.LLM.transcribe(cfg, { audio, system: P.TRANSCRIBE_SYSTEM, prompt: P.transcribePrompt(turnText(), lastAi && lastAi.text) })
+          .then(r => { S.segResults[seq] = r; })
+          .catch(e => { S.segResults[seq] = { text: '', help: null }; warn('Couldn\'t write down what you said: ' + e.message); })
+          .finally(() => { S.pending--; drainSegments(); });
+      },
+      onError: e => warn(e === 'not-allowed' ? MIC_BLOCKED : 'The microphone could not be started (' + e + '). You can type below.')
+    });
+  }
+  // Clips can come back out of order: add them to your turn in the order you spoke them.
+  function drainSegments() {
+    while (S.segResults[S.segNext]) {
+      const r = S.segResults[S.segNext];
+      delete S.segResults[S.segNext]; S.segNext++;
+      if (S.state === 'idle' || S.state === 'reviewing') continue;
+      if (r.text) { S.turn.final += ' ' + r.text; activity(); }
+      if (r.help && S.state === 'listening') deliverHelp(r.help);
+    }
+    if (!S.pending && S.state === 'listening') {
+      if (turnText()) { renderLive(turnText()); scheduleEnd(); }
+      else if (S.liveEl) { S.liveEl.remove(); S.liveEl = null; }
+    }
+  }
+  async function switchToMic() {
+    if (ear) { ear.stop(); ear = null; }
+    meter.stop();
+    engine = 'ai';
+    if (!mic) makeMic();
+    if (S.state === 'listening' || (S.state === 'speaking' && cfg.headphones)) await mic.start();
   }
   // Without headphones the mic would hear the partner's voice, so ignore it while they talk.
   function acceptingSpeech() {
@@ -128,11 +203,17 @@
     return true;
   }
   function pauseEar() {
-    if (cfg.headphones || !ear) return;
+    if (cfg.headphones) return;
+    if (engine === 'ai') { if (mic) mic.pause(true); return; }
+    if (!ear) return;
     if (S.turn.interim) { S.turn.final += ' ' + S.turn.interim; S.turn.interim = ''; }
     ear.stop();
   }
-  function resumeEar() { if (ear && !ear.running && S.state !== 'idle' && S.state !== 'reviewing') ear.start(); }
+  function resumeEar() {
+    if (S.state === 'idle' || S.state === 'reviewing') return;
+    if (engine === 'ai') { if (mic && !mic.running) mic.resume(); return; }
+    if (ear && !ear.running) ear.start();
+  }
 
   function activity() {
     const text = turnText();
@@ -149,7 +230,8 @@
       setState('listening');
     }
     renderLive(text);
-    checkHelp(text);
+    // When the AI writes down your clips it also spots when you're stuck; otherwise listen for the phrases.
+    if (!(engine === 'ai' && cfg.provider === 'gemini')) checkHelp(text);
     scheduleEnd();
   }
 
@@ -160,14 +242,18 @@
     if (!text) return;
     let d = L.endOfTurnDelay(text, cfg.patience);
     if (S.turn.waited) d *= 1.6;
+    // Count the silence that already passed while your words were being written down.
+    const src = levelSrc();
+    if (src && src.ok && src.lastVoiceAt) d = Math.max(250, d - (now() - src.lastVoiceAt));
     S.endTimer = setTimeout(checkEnd, d + (extra || 0));
   }
   function checkEnd() {
     if (S.state !== 'listening' || !turnText()) return;
     const quietFor = now() - S.turn.lastAt;
     // Still making sounds ("ummm…") that the recognizer doesn't write down? Keep waiting (up to a limit).
-    if (meter.ok && now() - meter.lastVoiceAt < 450 && quietFor < 9000) { S.endTimer = setTimeout(checkEnd, 350); return; }
-    if (S.helpInFlight || S.helpSpeaking || S.turn.helpPending) { S.endTimer = setTimeout(checkEnd, 400); return; }
+    const src = levelSrc();
+    if (src && src.ok && now() - src.lastVoiceAt < 450 && quietFor < 9000) { S.endTimer = setTimeout(checkEnd, 350); return; }
+    if (S.pending || S.helpInFlight || S.helpSpeaking || S.turn.helpPending) { S.endTimer = setTimeout(checkEnd, 300); return; }
     endTurn();
   }
 
@@ -204,23 +290,25 @@
         fast: true, json: true, temperature: 0.4, maxTokens: 150,
         system: P.WORD_HELP_SYSTEM, messages: [{ role: 'user', text: P.wordHelpUser(text) }]
       });
-      const j = L.parseJSON(raw) || { say: raw.trim().slice(0, 80) };
-      if (!j.say || S.state !== 'listening') return;
-      S.helpSpeaking = true;
-      pauseEar();
-      mouth.say(j.say, { rate: cfg.rate * 1.05 });
-      bubble('note', j.word ? 'Word help: “' + j.word + '”' + (j.meaning ? ' — ' + j.meaning : '') : j.say);
-      if (j.word) {
-        S.turn.helped.push(j.word);
-        S.session.helps.push({ word: j.word, meaning: j.meaning || '' });
-        addChip(j.word, j.meaning);
-      }
+      deliverHelp(L.parseJSON(raw) || { say: raw.trim().slice(0, 80) });
     } catch (e) {
       if (e.name !== 'AbortError') warn('Word help failed: ' + e.message);
     } finally {
       S.helpInFlight = false;
       document.body.classList.remove('helping');
       if (S.state === 'listening') $('#status').textContent = STATUS.listening();
+    }
+  }
+  function deliverHelp(j) {
+    if (!j || !j.say || S.state !== 'listening') return;
+    S.helpSpeaking = true;
+    pauseEar();
+    mouth.say(j.say, { rate: cfg.rate * 1.05 });
+    bubble('note', j.word ? 'Word help: “' + j.word + '”' + (j.meaning ? ' — ' + j.meaning : '') : j.say);
+    if (j.word) {
+      S.turn.helped.push(j.word);
+      S.session.helps.push({ word: j.word, meaning: j.meaning || '' });
+      addChip(j.word, j.meaning);
     }
   }
   function addChip(word, meaning) {
@@ -351,19 +439,26 @@
   async function start() {
     warn('');
     if (!window.LLM.hasKey(cfg)) { showSetup(true); $('#setupKey').focus(); return; }
-    const typedOnly = !Ear.supported();
-    if (typedOnly) warn('This browser can\'t listen to speech. Use Chrome or Edge to talk; for now you can type below.');
+    engine = pickEngine();
+    const typedOnly = engine === 'none';
+    if (typedOnly) warn('This browser can\'t use the microphone. Try Chrome, Edge or Safari; for now you can type below.');
+    if (engine === 'ai') { if (!mic) makeMic(); mic.prime(); } // inside the tap, so phones allow audio
     S.session = { scenario: $('#scenario').value, startedAt: Date.now(), helps: [], userWords: 0, aiWords: 0, fillers: 0, speakMs: 0 };
     cfg.scenario = S.session.scenario; saveCfg();
     S.history = [{ role: 'user', text: '(The call has just connected. Say hello and start the conversation naturally, in one or two short sentences.)' }];
     S.log = []; S.turn = newTurn(); S.liveEl = null; S.aiEl = null;
+    S.segSeq = 0; S.segNext = 1; S.segResults = {}; S.pending = 0;
     $('#log').querySelectorAll('.msg').forEach(n => n.remove());
     $('#emptyLog').hidden = false;
     $('#chips').innerHTML = ''; $('#helpedBox').hidden = true;
     mouth.voice = Mouth.bestVoice(cfg.voice); mouth.rate = cfg.rate;
     // Unlock speech output inside the click (some browsers require it).
     try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) {}
-    if (!typedOnly) { await meter.start(); makeEar(); }
+    if (engine === 'browser') { await meter.start(); makeEar(); }
+    if (engine === 'ai') { // ask for the microphone now, then let go of it until it's your turn
+      const ok = await mic.start();
+      if (ok && !cfg.headphones) mic.pause(false);
+    }
     setState('thinking');
     animateOrb();
     respond('', false, true);
@@ -373,6 +468,7 @@
     clearTimeout(S.endTimer); clearTimeout(S.helpTimer);
     cancelReply(); mouth.stop();
     if (ear) ear.stop();
+    if (mic) mic.stop();
     meter.stop();
     S.helpSpeaking = false; S.helpInFlight = false;
   }
@@ -556,6 +652,7 @@
     $('#sLang').value = cfg.lang;
     $('#sPatience').value = cfg.patience; $('#sPatOut').textContent = cfg.patience + 's';
     $('#sHeadphones').checked = cfg.headphones;
+    $('#sListen').value = cfg.listenMode; $('#testOut').textContent = '';
     $('#sProvider').value = cfg.provider;
     $('#sGeminiKey').value = cfg.geminiKey; $('#sChatModel').value = cfg.chatModel; $('#sFastModel').value = cfg.fastModel;
     $('#sRemember').checked = secrets.remembered();
@@ -571,7 +668,7 @@
     Object.assign(cfg, {
       partner: v('#sPartner') || 'Maya', userName: v('#sName'), voice: $('#sVoice').value,
       rate: Number($('#sRate').value), lang: $('#sLang').value, patience: Number($('#sPatience').value),
-      headphones: $('#sHeadphones').checked, provider: $('#sProvider').value,
+      headphones: $('#sHeadphones').checked, provider: $('#sProvider').value, listenMode: $('#sListen').value,
       geminiKey: v('#sGeminiKey'), chatModel: v('#sChatModel') || DEFAULTS.chatModel, fastModel: v('#sFastModel') || DEFAULTS.fastModel,
       groqKey: v('#sGroqKey'), groqChatModel: v('#sGroqChat') || DEFAULTS.groqChatModel, groqFastModel: v('#sGroqFast') || DEFAULTS.groqFastModel
     });
@@ -621,6 +718,25 @@
     $('#settingsForm').addEventListener('submit', e => {
       if (e.submitter && e.submitter.value === 'save') saveSettings();
     });
+    $('#testConn').addEventListener('click', async () => {
+      const out = $('#testOut');
+      const trial = Object.assign({}, cfg, {
+        provider: $('#sProvider').value, geminiKey: $('#sGeminiKey').value.trim(), groqKey: $('#sGroqKey').value.trim(),
+        chatModel: $('#sChatModel').value.trim() || DEFAULTS.chatModel, fastModel: $('#sFastModel').value.trim() || DEFAULTS.fastModel,
+        groqChatModel: $('#sGroqChat').value.trim() || DEFAULTS.groqChatModel, groqFastModel: $('#sGroqFast').value.trim() || DEFAULTS.groqFastModel
+      });
+      if (!window.LLM.hasKey(trial)) { out.textContent = 'Paste your key first.'; return; }
+      out.textContent = 'Testing…';
+      const lines = [];
+      for (const fast of [false, true]) {
+        const name = fast ? (trial.provider === 'groq' ? trial.groqFastModel : trial.fastModel) : (trial.provider === 'groq' ? trial.groqChatModel : trial.chatModel);
+        try {
+          const t = await window.LLM.complete(trial, { fast, temperature: 0, maxTokens: 50, system: 'Reply with one short friendly sentence.', messages: [{ role: 'user', text: 'Say hello.' }] });
+          lines.push('✓ ' + name + ' works: "' + t.trim().slice(0, 60) + '"');
+        } catch (e) { lines.push('✗ ' + name + ': ' + e.message); }
+      }
+      out.textContent = lines.join('\n');
+    });
     $('#forgetKey').addEventListener('click', () => {
       cfg.geminiKey = ''; cfg.groqKey = '';
       secrets.save({}, false);
@@ -666,5 +782,5 @@
   }
 
   // For automated tests only.
-  window.__talkmate = { S, cfg, turnText };
+  window.__talkmate = { S, cfg, turnText, engine: () => engine };
 })();

@@ -185,3 +185,5 @@ body:not([data-state=idle]) .hint{display:none}
 .privacy summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 .privacy ul{padding-left:18px;margin:6px 0 0}
 #forgetKey{margin:0 0 12px}
+.testout{white-space:pre-wrap;font-size:14px;margin:8px 0 12px}
+.warn{white-space:pre-wrap;text-align:left}
